@@ -79,6 +79,7 @@ float cam_vy = 0.0f;
 
 // Countdown Timer Variables
 float time_left = 45.0f;
+int last_tick_second = 6;
 unsigned long game_timer = 0;
 bool game_over = false;
 
@@ -238,6 +239,7 @@ void loop() {
         score = 0;
         total_distance = 0.0f;
         time_left = 45.0f;
+        last_tick_second = 6;
         game_over = false;
         cam_x = SPAWN_X;
         cam_y = SPAWN_Y;
@@ -299,6 +301,13 @@ void loop() {
       time_left = 0.0f;
       game_over = true;
       trigger_sound = 4; // Sad game over sound slide
+    } else {
+      // Countdown tick beep during the last 5 seconds
+      int current_sec = (int)ceil(time_left);
+      if (current_sec <= 5 && current_sec > 0 && current_sec < last_tick_second) {
+        trigger_sound = 6; // Play countdown tick beep
+        last_tick_second = current_sec;
+      }
     }
   }
 
@@ -402,6 +411,7 @@ void loop() {
       trigger_sound = 4; // Sad game over sound slide
     } else {
       trigger_sound = 5; // Play warning buzz
+      last_tick_second = (int)ceil(time_left);
     }
 
     sprintf(msg_buf, "SKIPPED! -5.0s");
@@ -422,6 +432,7 @@ void loop() {
     // Time bonus decays exponentially as score increases, minimum 1.5 seconds, rounded to 0.1s
     float time_bonus = round(10.0f * (1.5f + 8.5f * exp(-0.22f * score))) / 10.0f;
     time_left += time_bonus;
+    last_tick_second = (int)ceil(time_left);
 
     sprintf(msg_buf, "REACHED! +%.1fs", time_bonus);
     msg_timer = millis();
@@ -701,6 +712,12 @@ void updateControl() {
       envelope.setTimes(5, 80, 0, 5); // Buzz click
       envelope.noteOn();
     }
+    else if (active_sound == 6) {
+      // Countdown Beep (1000Hz)
+      aOsc.setFreq(1000.0f);
+      envelope.setTimes(5, 50, 0, 5); // 60ms total duration
+      envelope.noteOn();
+    }
   }
 
   // BGM sequencer loop
@@ -780,6 +797,13 @@ void updateControl() {
   else if (active_sound == 5) {
     tick_counter++;
     if (tick_counter >= 20) { // 20 ticks * 4ms = 80ms
+      envelope.noteOff();
+      active_sound = 0;
+    }
+  }
+  else if (active_sound == 6) {
+    tick_counter++;
+    if (tick_counter >= 15) { // 15 ticks * 4ms = 60ms
       envelope.noteOff();
       active_sound = 0;
     }
