@@ -2,96 +2,34 @@
 #include <Wire.h>
 #include <U8g2lib.h>
 
-// --- Mozzi Audio Settings for I2S DAC ---
-#include "MozziConfigValues.h"
-#define MOZZI_AUDIO_MODE MOZZI_OUTPUT_I2S_DAC
-#define MOZZI_AUDIO_BITS 16
-#define MOZZI_I2S_PIN_BCK 20
-#define MOZZI_I2S_PIN_WS 21
-#define MOZZI_I2S_PIN_DATA 22
-#define MOZZI_I2S_FORMAT MOZZI_I2S_FORMAT_LSBJ
-#define MOZZI_CONTROL_RATE 256
-#define MOZZI_AUDIO_CHANNELS MOZZI_STEREO
-
-#include <Mozzi.h>
-#include <MozziGuts.h>
-#include <Oscil.h>
-#include <tables/sin2048_int8.h>
-#include <ADSR.h>
-#include <EventDelay.h>
-#include <mozzi_midi.h>
-
-// --- Map Data ---
+#include "constants.h"
+#include "game_state.h"
+#include "clipping.h"
+#include "audio.h"
 #include "map_data.h"
-
-// --- Hardware Pins Definition ---
-#define JOY_X_PIN 26
-#define JOY_Y_PIN 27
-#define SW0_PIN 19 // Rotation Mode button (hold SW0 and use joystick to rotate)
-#define SW1_PIN 18 // Reset to Spawn Point button
-#define SW2_PIN 17 // Cycle Zoom Level button
-#define SW3_PIN 16 // Manual Target Skip button
 
 // --- Display Constructor ---
 // HW I2C constructor. SDA and SCL are configured explicitly in setup().
 U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
 
-// --- Game Landmarks (Scaled coords matching map_data.h) ---
-struct Landmark {
-  const char* name;
-  int16_t x;
-  int16_t y;
-};
-
-#define LANDMARK_COUNT 18
-const Landmark landmarks[LANDMARK_COUNT] = {
-  {"Library", -509, 223},
-  {"Art-Theque", -630, 289},
-  {"Media Center", -564, 246},
-  {"Design Bldg", -740, 336},
-  {"TAU Hall", -743, 289},
-  {"Gymnasium", -733, 236},
-  {"Sculpture Bldg", -772, 411},
-  {"Viva Home", -372, 283},
-  {"Hama Sushi", -845, 508},
-  {"Big Boy", -882, 463},
-  {"Olive Hall", -704, 549},
-  {"Sekaido", -701, 290},
-  {"Iio Canteen", -617, 197},
-  {"Togaku Canteen", -673, 312},
-  {"Tamabi Pan", -526, 291},
-  {"Lecture Hall", -569, 300},
-  {"Club Bldg", -830, 348},
-  {"Liberal Arts", -672, 257}
-};
-
-// --- Game State Variables ---
-const float SPAWN_X = -650.0;
-const float SPAWN_Y = 300.0;
-
+// --- Global Variable Definitions ---
 float cam_x = SPAWN_X;
 float cam_y = SPAWN_Y;
-float cam_angle = 0.0;
+float cam_angle = 0.0f;
 
-// Camera velocities for joystick acceleration (inertia)
 float cam_vx = 0.0f;
 float cam_vy = 0.0f;
 
-// Countdown Timer Variables
 float time_left = 45.0f;
 int last_tick_second = 6;
 unsigned long game_timer = 0;
 bool game_over = false;
 
-// System Volume scale (0 to 10, default 6)
 volatile int volume_scale = 6;
 
-// Zoom Configuration
-const float zoom_levels[] = {0.5, 1.0, 1.8};
 int zoom_index = 1; // Default to 1.0x
-float zoom = 1.0;
+float zoom = 1.0f;
 
-// Gameplay Tracker
 int target_index = 0;
 int score = 0;
 float total_distance = 0.0f;
@@ -99,101 +37,12 @@ unsigned long msg_timer = 0;
 char msg_buf[32] = "";
 const char* nearest_building = "";
 
-// --- Button Edge Detection ---
+volatile int trigger_sound = 0;
+
+// Button state history
 bool prev_sw1 = HIGH;
 bool prev_sw2 = HIGH;
 bool prev_sw3 = HIGH;
-
-// --- Core Communication (Core 0 -> Core 1) ---
-// 0: idle, 1: success chime, 2: reset sweep, 3: blip, 4: game over sad slide
-volatile int trigger_sound = 0;
-
-// --- Mozzi Audio Synthesis setup on Core 1 ---
-Oscil<SIN2048_NUM_CELLS, MOZZI_AUDIO_RATE> aOsc(SIN2048_DATA);
-ADSR<CONTROL_RATE, MOZZI_AUDIO_RATE> envelope;
-
-// --- BGM Synthesis and Melodies (Animal Crossing Style) ---
-Oscil<SIN2048_NUM_CELLS, MOZZI_AUDIO_RATE> aBgmOsc(SIN2048_DATA);
-Oscil<SIN2048_NUM_CELLS, MOZZI_AUDIO_RATE> aBassOsc(SIN2048_DATA);
-ADSR<CONTROL_RATE, MOZZI_AUDIO_RATE> bgmEnvelope;
-ADSR<CONTROL_RATE, MOZZI_AUDIO_RATE> bassEnvelope;
-EventDelay bgmTimer;
-
-const int BGM_PATTERN_LENGTH = 32;
-const uint8_t bgm_pattern[BGM_PATTERN_LENGTH] = {
-  60, 0, 64, 67,  69, 0, 67, 0,
-  65, 0, 69, 72,  71, 0, 67, 0,
-  64, 0, 67, 71,  69, 0, 64, 0,
-  62, 0, 65, 69,  67, 64, 60, 0
-};
-
-const uint8_t bass_pattern[8] = {
-  36, 41, 40, 45, 38, 43, 36, 43
-};
-
-// --- Cohen-Sutherland Line Clipping to prevent U8g2 coordinate wrapping/overflow ---
-const int CS_INSIDE = 0; // 0000
-const int CS_LEFT = 1;   // 0001
-const int CS_RIGHT = 2;  // 0010
-const int CS_BOTTOM = 4; // 0100
-const int CS_TOP = 8;    // 1000
-
-int computeCSCode(float x, float y) {
-  int code = CS_INSIDE;
-  if (x < 0.0f)       code |= CS_LEFT;
-  else if (x > 127.0f) code |= CS_RIGHT;
-  if (y < 0.0f)       code |= CS_TOP;
-  else if (y > 63.0f)  code |= CS_BOTTOM;
-  return code;
-}
-
-bool clipLine(float& x0, float& y0, float& x1, float& y1) {
-  int code0 = computeCSCode(x0, y0);
-  int code1 = computeCSCode(x1, y1);
-  bool accept = false;
-
-  while (true) {
-    if ((code0 == 0) && (code1 == 0)) {
-      accept = true;
-      break;
-    } else if (code0 & code1) {
-      break;
-    } else {
-      int code_out;
-      float x = 0.0f, y = 0.0f;
-
-      if (code0 != 0)
-        code_out = code0;
-      else
-        code_out = code1;
-
-      if (code_out & CS_TOP) {
-        x = x0 + (x1 - x0) * (0.0f - y0) / (y1 - y0);
-        y = 0.0f;
-      } else if (code_out & CS_BOTTOM) {
-        x = x0 + (x1 - x0) * (63.0f - y0) / (y1 - y0);
-        y = 63.0f;
-      } else if (code_out & CS_RIGHT) {
-        y = y0 + (y1 - y0) * (127.0f - x0) / (x1 - x0);
-        x = 127.0f;
-      } else if (code_out & CS_LEFT) {
-        y = y0 + (y1 - y0) * (0.0f - x0) / (x1 - x0);
-        x = 0.0f;
-      }
-
-      if (code_out == code0) {
-        x0 = x;
-        y0 = y;
-        code0 = computeCSCode(x0, y0);
-      } else {
-        x1 = x;
-        y1 = y;
-        code1 = computeCSCode(x1, y1);
-      }
-    }
-  }
-  return accept;
-}
 
 // ----------------------------------------------------
 // CORE 0: Graphic Rendering & Input Logic
@@ -636,192 +485,4 @@ void loop() {
 
   u8g2.sendBuffer();
   delay(15);
-}
-
-// ----------------------------------------------------
-// CORE 1: Audio Processing & Mozzi Synthesis
-// ----------------------------------------------------
-void setup1() {
-  startMozzi(CONTROL_RATE);
-  aOsc.setFreq(440);
-  envelope.setADLevels(255, 128);
-
-  // Initialize BGM voices
-  aBgmOsc.setFreq(440);
-  aBassOsc.setFreq(110);
-  
-  bgmEnvelope.setADLevels(255, 128);
-  bgmEnvelope.setTimes(40, 150, 100, 250); // Soft vibraphone pluck
-  
-  bassEnvelope.setADLevels(255, 100);
-  bassEnvelope.setTimes(25, 300, 100, 200); // Warm bass
-  
-  bgmTimer.set(280); // ~107 BPM step rate
-  bgmTimer.start();
-}
-
-void loop1() {
-  audioHook();
-}
-
-void updateControl() {
-  envelope.update();
-  bgmEnvelope.update();
-  bassEnvelope.update();
-
-  static int active_sound = 0;
-  static int tick_counter = 0;
-
-  // Core 0 sets trigger_sound > 0 to request sound playback
-  if (trigger_sound != 0) {
-    active_sound = trigger_sound;
-    trigger_sound = 0; // Reset shared flag
-    tick_counter = 0;
-
-    if (active_sound == 1) {
-      // Victory Chime (C5: 523Hz)
-      aOsc.setFreq(523.25f);
-      envelope.setTimes(10, 80, 50, 40);
-      envelope.noteOn();
-    }
-    else if (active_sound == 2) {
-      // Reset Frequency Sweep (starts at 800Hz)
-      aOsc.setFreq(800.0f);
-      envelope.setTimes(5, 290, 0, 5); // 300ms sweep
-      envelope.noteOn();
-    }
-    else if (active_sound == 3) {
-      // Zoom Change Blip (High frequency pitch 1200Hz)
-      aOsc.setFreq(1200.0f);
-      envelope.setTimes(5, 30, 0, 5); // Short click
-      envelope.noteOn();
-    }
-    else if (active_sound == 4) {
-      // Game Over Sad Slide (starts at 300Hz)
-      aOsc.setFreq(300.0f);
-      envelope.setTimes(10, 1400, 0, 10);
-      envelope.noteOn();
-
-      // Stop BGM notes immediately
-      bgmEnvelope.noteOff();
-      bassEnvelope.noteOff();
-    }
-    else if (active_sound == 5) {
-      // Skip Penalty Buzz (Low frequency pitch 250Hz)
-      aOsc.setFreq(250.0f);
-      envelope.setTimes(5, 80, 0, 5); // Buzz click
-      envelope.noteOn();
-    }
-    else if (active_sound == 6) {
-      // Countdown Beep (1000Hz)
-      aOsc.setFreq(1000.0f);
-      envelope.setTimes(5, 50, 0, 5); // 60ms total duration
-      envelope.noteOn();
-    }
-  }
-
-  // BGM sequencer loop
-  static int bgm_step = 0;
-  if (bgmTimer.ready() && !game_over) { // Don't play BGM when game is over
-    int note = bgm_pattern[bgm_step];
-    
-    // Trigger Melody Note
-    if (note != 0) {
-      aBgmOsc.setFreq(mtof(note));
-      bgmEnvelope.noteOn();
-    } else {
-      bgmEnvelope.noteOff();
-    }
-    
-    // Trigger Bass Note on main beats (every 4 steps)
-    if (bgm_step % 4 == 0) {
-      int bass_note = bass_pattern[(bgm_step / 4) % 8];
-      aBassOsc.setFreq(mtof(bass_note));
-      bassEnvelope.noteOn();
-    } else if (bgm_step % 4 == 2) {
-      bassEnvelope.noteOff();
-    }
-    
-    bgm_step = (bgm_step + 1) % BGM_PATTERN_LENGTH;
-    bgmTimer.start();
-  }
-
-  // Process pitch sequencing during sfx playback
-  if (active_sound == 1) {
-    tick_counter++;
-    // Note 2: E5 (659Hz) at ~90ms (24 ticks)
-    if (tick_counter == 24) {
-      aOsc.setFreq(659.25f);
-      envelope.noteOn();
-    }
-    // Note 3: G5 (784Hz) at ~180ms (48 ticks)
-    if (tick_counter == 48) {
-      aOsc.setFreq(783.99f);
-      envelope.noteOn();
-    }
-    // Fade off chime after 320ms
-    if (tick_counter >= 80) {
-      envelope.noteOff();
-      active_sound = 0;
-    }
-  }
-  else if (active_sound == 2) {
-    tick_counter++;
-    // Interpolate sweep frequency from 800Hz down to 150Hz over 75 control ticks
-    if (tick_counter < 75) {
-      float f = 800.0f - (650.0f * (float)tick_counter / 75.0f);
-      aOsc.setFreq(f);
-    } else {
-      envelope.noteOff();
-      active_sound = 0;
-    }
-  }
-  else if (active_sound == 3) {
-    tick_counter++;
-    if (tick_counter >= 10) {
-      envelope.noteOff();
-      active_sound = 0;
-    }
-  }
-  else if (active_sound == 4) {
-    tick_counter++;
-    // Interpolate slide down from 300Hz to 60Hz over 350 control ticks (~1.4 seconds)
-    if (tick_counter < 350) {
-      float f = 300.0f - (240.0f * (float)tick_counter / 350.0f);
-      aOsc.setFreq(f);
-    } else {
-      envelope.noteOff();
-      active_sound = 0;
-    }
-  }
-  else if (active_sound == 5) {
-    tick_counter++;
-    if (tick_counter >= 20) { // 20 ticks * 4ms = 80ms
-      envelope.noteOff();
-      active_sound = 0;
-    }
-  }
-  else if (active_sound == 6) {
-    tick_counter++;
-    if (tick_counter >= 15) { // 15 ticks * 4ms = 60ms
-      envelope.noteOff();
-      active_sound = 0;
-    }
-  }
-}
-
-StereoOutput updateAudio() {
-  int sfx = ((int)aOsc.next() * (int)envelope.next()) >> 8;
-  int melody = ((int)aBgmOsc.next() * (int)bgmEnvelope.next()) >> 8;
-  int bass = ((int)aBassOsc.next() * (int)bassEnvelope.next()) >> 8;
-  
-  // Mix channels
-  int mixed = (sfx * 150 + melody * 45 + bass * 60) >> 8; // Range: -134 to 134
-
-  // Perform multiplication before division to maintain full 16-bit digital resolution.
-  // Changed multiplier from 140 to 70 to prevent hardware amplifier clipping.
-  int outputL = (mixed * 70 * volume_scale) / 6;
-  int outputR = outputL;
-
-  return StereoOutput::from16Bit(outputL, outputR);
 }
