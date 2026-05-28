@@ -101,14 +101,14 @@ bool prev_sw3 = HIGH;
 volatile int trigger_sound = 0;
 
 // --- Mozzi Audio Synthesis setup on Core 1 ---
-Oscil<SIN2048_NUM_CELLS, AUDIO_RATE> aOsc(SIN2048_DATA);
-ADSR<CONTROL_RATE, AUDIO_RATE> envelope;
+Oscil<SIN2048_NUM_CELLS, MOZZI_AUDIO_RATE> aOsc(SIN2048_DATA);
+ADSR<CONTROL_RATE, MOZZI_AUDIO_RATE> envelope;
 
 // --- BGM Synthesis and Melodies (Animal Crossing Style) ---
-Oscil<SIN2048_NUM_CELLS, AUDIO_RATE> aBgmOsc(SIN2048_DATA);
-Oscil<SIN2048_NUM_CELLS, AUDIO_RATE> aBassOsc(SIN2048_DATA);
-ADSR<CONTROL_RATE, AUDIO_RATE> bgmEnvelope;
-ADSR<CONTROL_RATE, AUDIO_RATE> bassEnvelope;
+Oscil<SIN2048_NUM_CELLS, MOZZI_AUDIO_RATE> aBgmOsc(SIN2048_DATA);
+Oscil<SIN2048_NUM_CELLS, MOZZI_AUDIO_RATE> aBassOsc(SIN2048_DATA);
+ADSR<CONTROL_RATE, MOZZI_AUDIO_RATE> bgmEnvelope;
+ADSR<CONTROL_RATE, MOZZI_AUDIO_RATE> bassEnvelope;
 EventDelay bgmTimer;
 
 const int BGM_PATTERN_LENGTH = 32;
@@ -746,8 +746,8 @@ StereoOutput updateAudio() {
   int mixed = (sfx * 150 + melody * 45 + bass * 60) >> 8; // Range: -134 to 134
 
   // Perform multiplication before division to maintain full 16-bit digital resolution.
-  // This prevents bitcrushed quantization noise at low volume levels.
-  int outputL = (mixed * 140 * volume_scale) / 6;
+  // Changed multiplier from 140 to 70 to prevent hardware amplifier clipping.
+  int outputL = (mixed * 70 * volume_scale) / 6;
   int outputR = outputL;
 
   return StereoOutput::from16Bit(outputL, outputR);
