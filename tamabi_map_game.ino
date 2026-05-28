@@ -59,7 +59,7 @@ const Landmark landmarks[LANDMARK_COUNT] = {
   {"Sekaido", -701, 290},
   {"Iio Canteen", -617, 197},
   {"Togaku Canteen", -673, 312},
-  {"Tamabi Pan", -660, 320}
+  {"Tamabi Pan", -526, 291}
 };
 
 // --- Game State Variables ---
