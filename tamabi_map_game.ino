@@ -78,7 +78,7 @@ float cam_vx = 0.0f;
 float cam_vy = 0.0f;
 
 // Countdown Timer Variables
-float time_left = 60.0f;
+float time_left = 45.0f;
 unsigned long game_timer = 0;
 bool game_over = false;
 
@@ -237,7 +237,7 @@ void loop() {
         // Restart Game
         score = 0;
         total_distance = 0.0f;
-        time_left = 60.0f;
+        time_left = 45.0f;
         game_over = false;
         cam_x = SPAWN_X;
         cam_y = SPAWN_Y;
@@ -386,14 +386,26 @@ void loop() {
   }
   prev_sw2 = sw2_state;
 
-  // Button 4 (SW3): Manual Landmark Skip
-  if (sw3_state == LOW && prev_sw3 == HIGH) {
+  // Button 4 (SW3): Manual Landmark Skip (with penalty)
+  if (sw3_state == LOW && prev_sw3 == HIGH && !game_over) {
     int next_target = target_index;
     while (next_target == target_index) {
       next_target = random(LANDMARK_COUNT);
     }
     target_index = next_target;
-    trigger_sound = 3; // Blip sound
+
+    // Skip penalty: deduct 5.0 seconds
+    time_left -= 5.0f;
+    if (time_left <= 0.0f) {
+      time_left = 0.0f;
+      game_over = true;
+      trigger_sound = 4; // Sad game over sound slide
+    } else {
+      trigger_sound = 5; // Play warning buzz
+    }
+
+    sprintf(msg_buf, "SKIPPED! -5.0s");
+    msg_timer = millis();
   }
   prev_sw3 = sw3_state;
 
@@ -402,13 +414,13 @@ void loop() {
   float ty = landmarks[target_index].y;
   float dist_to_target = sqrt(sq(cam_x - tx) + sq(cam_y - ty));
 
-  // Check if player has reached the target building
-  if (dist_to_target < 22.0) {
+  // Check if player has reached the target building (difficulty increased: threshold 15.0)
+  if (dist_to_target < 15.0) {
     score++;
     trigger_sound = 1; // Play victory chime
 
-    // Time bonus decays exponentially as score increases, minimum 3.0 seconds, rounded to 0.1s
-    float time_bonus = round(10.0f * (3.0f + 12.0f * exp(-0.15f * score))) / 10.0f;
+    // Time bonus decays exponentially as score increases, minimum 1.5 seconds, rounded to 0.1s
+    float time_bonus = round(10.0f * (1.5f + 8.5f * exp(-0.22f * score))) / 10.0f;
     time_left += time_bonus;
 
     sprintf(msg_buf, "REACHED! +%.1fs", time_bonus);
@@ -683,6 +695,12 @@ void updateControl() {
       bgmEnvelope.noteOff();
       bassEnvelope.noteOff();
     }
+    else if (active_sound == 5) {
+      // Skip Penalty Buzz (Low frequency pitch 250Hz)
+      aOsc.setFreq(250.0f);
+      envelope.setTimes(5, 80, 0, 5); // Buzz click
+      envelope.noteOn();
+    }
   }
 
   // BGM sequencer loop
@@ -755,6 +773,13 @@ void updateControl() {
       float f = 300.0f - (240.0f * (float)tick_counter / 350.0f);
       aOsc.setFreq(f);
     } else {
+      envelope.noteOff();
+      active_sound = 0;
+    }
+  }
+  else if (active_sound == 5) {
+    tick_counter++;
+    if (tick_counter >= 20) { // 20 ticks * 4ms = 80ms
       envelope.noteOff();
       active_sound = 0;
     }
