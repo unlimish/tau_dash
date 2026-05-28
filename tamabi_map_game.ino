@@ -66,6 +66,18 @@ float cam_x = SPAWN_X;
 float cam_y = SPAWN_Y;
 float cam_angle = 0.0;
 
+// Camera velocities for joystick acceleration (inertia)
+float cam_vx = 0.0f;
+float cam_vy = 0.0f;
+
+// Countdown Timer Variables
+int time_left = 60;
+unsigned long game_timer = 0;
+bool game_over = false;
+
+// System Volume scale (0 to 10, default 6)
+volatile int volume_scale = 6;
+
 // Zoom Configuration
 const float zoom_levels[] = {0.5, 1.0, 1.8};
 int zoom_index = 1; // Default to 1.0x
@@ -84,7 +96,7 @@ bool prev_sw2 = HIGH;
 bool prev_sw3 = HIGH;
 
 // --- Core Communication (Core 0 -> Core 1) ---
-// 0: idle, 1: success chime, 2: reset sweep, 3: blip
+// 0: idle, 1: success chime, 2: reset sweep, 3: blip, 4: game over sad slide
 volatile int trigger_sound = 0;
 
 // --- Mozzi Audio Synthesis setup on Core 1 ---
@@ -200,9 +212,52 @@ void setup() {
   // Initialize random seed using noise from unused analog pins
   randomSeed(analogRead(28) + analogRead(29));
   target_index = random(LANDMARK_COUNT);
+  game_timer = millis();
 }
 
 void loop() {
+  // --- GAME OVER STATE ---
+  if (game_over) {
+    bool sw1_state = digitalRead(SW1_PIN);
+    static bool sw1_restart_held = false;
+    
+    if (sw1_state == LOW) {
+      sw1_restart_held = true;
+    } else {
+      if (sw1_restart_held) {
+        sw1_restart_held = false;
+        // Restart Game
+        score = 0;
+        time_left = 60;
+        game_over = false;
+        cam_x = SPAWN_X;
+        cam_y = SPAWN_Y;
+        cam_angle = 0.0f;
+        cam_vx = 0.0f;
+        cam_vy = 0.0f;
+        zoom_index = 1;
+        zoom = 1.0f;
+        target_index = random(LANDMARK_COUNT);
+        game_timer = millis();
+        trigger_sound = 2; // Sweep chime
+      }
+    }
+    
+    u8g2.clearBuffer();
+    u8g2.setFont(u8g2_font_6x12_tf);
+    u8g2.drawStr(34, 22, "GAME OVER");
+    
+    u8g2.setFont(u8g2_font_5x7_tr);
+    u8g2.drawStr(34, 36, "FINAL SCORE: ");
+    u8g2.setCursor(95, 36);
+    u8g2.print(score);
+    
+    u8g2.drawStr(12, 52, "PRESS RESET (SW1) TO RESTART");
+    u8g2.sendBuffer();
+    delay(20);
+    return;
+  }
+
   // 1. Read Inputs
   int raw_x = analogRead(JOY_X_PIN);
   int raw_y = analogRead(JOY_Y_PIN);
@@ -220,33 +275,86 @@ void loop() {
   if (abs(joy_x) < 0.15) joy_x = 0.0;
   if (abs(joy_y) < 0.15) joy_y = 0.0;
 
+  // Update Countdown Timer
+  if (millis() - game_timer >= 1000) {
+    time_left--;
+    game_timer = millis();
+    if (time_left <= 0) {
+      time_left = 0;
+      game_over = true;
+      trigger_sound = 4; // Sad game over sound slide
+    }
+  }
+
   // 2. Process Navigation Logic
   if (sw0_state == LOW) {
     // ROTATION MODE: Joystick X rotates camera
-    cam_angle += joy_x * 0.05;
+    cam_angle += joy_x * 0.05f;
+    // Decelerate/Stop sliding while rotating
+    cam_vx += (0.0f - cam_vx) * 0.15f;
+    cam_vy += (0.0f - cam_vy) * 0.15f;
   } else {
     // MOVEMENT MODE: Move map relative to camera orientation
-    // We scale speed dynamically by 1/zoom to keep control consistent
-    float speed = 3.0 / zoom;
+    // Apply acceleration/inertia (sliding movement)
+    float max_speed = 3.6f / zoom;
+    float target_vx = joy_x * max_speed;
+    float target_vy = joy_y * max_speed;
+
+    // Smoothly interpolate current velocity towards target velocity
+    cam_vx += (target_vx - cam_vx) * 0.10f; // Acceleration rate (0.10 = moderate drift)
+    cam_vy += (target_vy - cam_vy) * 0.10f;
+
     float s_inv = sin(-cam_angle);
     float c_inv = cos(-cam_angle);
-    
-    float move_x = joy_x * speed;
-    float move_y = joy_y * speed;
 
-    cam_x += move_x * c_inv - move_y * s_inv;
-    cam_y += move_x * s_inv + move_y * c_inv;
+    cam_x += cam_vx * c_inv - cam_vy * s_inv;
+    cam_y += cam_vx * s_inv + cam_vy * c_inv;
   }
 
   // 3. Process Button Events (Edge Detection)
-  // Button 2 (SW1): Reset to Spawn Point
-  if (sw1_state == LOW && prev_sw1 == HIGH) {
-    cam_x = SPAWN_X;
-    cam_y = SPAWN_Y;
-    cam_angle = 0.0;
-    zoom_index = 1; // Reset to 1.0x
-    zoom = 1.0;
-    trigger_sound = 2; // Trigger reset sweep sound
+  // Button 2 (SW1): Reset to Spawn Point OR Volume Adjust
+  static bool sw1_held = false;
+  static bool vol_adjusted = false;
+  static unsigned long vol_timer = 0;
+
+  if (sw1_state == LOW) {
+    if (!sw1_held) {
+      sw1_held = true;
+      vol_adjusted = false;
+    }
+    
+    // Volume adjustment: hold SW1 and tilt joystick Y (Up/Down)
+    if (millis() - vol_timer > 150) {
+      if (joy_y < -0.3f) { // Joystick UP: increase volume
+        volume_scale++;
+        if (volume_scale > 10) volume_scale = 10;
+        trigger_sound = 3; // Blip sound
+        vol_timer = millis();
+        vol_adjusted = true;
+      } else if (joy_y > 0.3f) { // Joystick DOWN: decrease volume
+        volume_scale--;
+        if (volume_scale < 0) volume_scale = 0;
+        trigger_sound = 3; // Blip sound
+        vol_timer = millis();
+        vol_adjusted = true;
+      }
+    }
+  } else {
+    // Handle SW1 Release
+    if (sw1_held) {
+      sw1_held = false;
+      if (!vol_adjusted) {
+        // Tap SW1 to reset camera
+        cam_x = SPAWN_X;
+        cam_y = SPAWN_Y;
+        cam_angle = 0.0f;
+        cam_vx = 0.0f;
+        cam_vy = 0.0f;
+        zoom_index = 1; // Reset to 1.0x
+        zoom = 1.0f;
+        trigger_sound = 2; // Trigger reset sweep sound
+      }
+    }
   }
   prev_sw1 = sw1_state;
 
@@ -279,7 +387,12 @@ void loop() {
     score++;
     trigger_sound = 1; // Play victory chime
 
-    strcpy(msg_buf, "REACHED +1!");
+    // Time bonus decays as score increases, minimum 3 seconds
+    int time_bonus = 15 - score;
+    if (time_bonus < 3) time_bonus = 3;
+    time_left += time_bonus;
+
+    sprintf(msg_buf, "REACHED! +%ds", time_bonus);
     msg_timer = millis();
 
     // Assign a new target landmark
@@ -423,6 +536,11 @@ void loop() {
   u8g2.drawStr(28, 8, "GO TO:");
   u8g2.drawStr(58, 8, landmarks[target_index].name);
 
+  // Draw Time Left
+  u8g2.drawStr(100, 8, "T:");
+  u8g2.setCursor(110, 8);
+  u8g2.print(time_left);
+
   // Bottom Banner
   u8g2.drawStr(2, 62, (sw0_state == LOW) ? "ROT" : "MOV");
   u8g2.drawStr(24, 62, "Z:");
@@ -453,6 +571,22 @@ void loop() {
     u8g2.setDrawColor(1);
     u8g2.drawFrame(20, 22, 88, 16);
     u8g2.drawStr(28, 33, msg_buf);
+  }
+
+  // Draw Volume Adjustment HUD Bar (when SW1 is held down)
+  if (sw1_state == LOW) {
+    u8g2.setDrawColor(0);
+    u8g2.drawBox(20, 16, 88, 28);
+    u8g2.setDrawColor(1);
+    u8g2.drawFrame(20, 16, 88, 28);
+    u8g2.setFont(u8g2_font_5x7_tr);
+    u8g2.drawStr(28, 24, "VOLUME ADJUST");
+    
+    // Draw level bar
+    u8g2.drawFrame(34, 30, 60, 6);
+    if (volume_scale > 0) {
+      u8g2.drawBox(36, 32, (int)(volume_scale * 5.6f), 2);
+    }
   }
 
   u8g2.sendBuffer();
@@ -517,11 +651,17 @@ void updateControl() {
       envelope.setTimes(5, 30, 0, 5); // Short click
       envelope.noteOn();
     }
+    else if (active_sound == 4) {
+      // Game Over Sad Slide (starts at 300Hz)
+      aOsc.setFreq(300.0f);
+      envelope.setTimes(10, 1400, 0, 10);
+      envelope.noteOn();
+    }
   }
 
   // BGM sequencer loop
   static int bgm_step = 0;
-  if (bgmTimer.ready()) {
+  if (bgmTimer.ready() && active_sound != 4) { // Don't play BGM during sad Game Over slide
     int note = bgm_pattern[bgm_step];
     
     // Trigger Melody Note
@@ -582,6 +722,17 @@ void updateControl() {
       active_sound = 0;
     }
   }
+  else if (active_sound == 4) {
+    tick_counter++;
+    // Interpolate slide down from 300Hz to 60Hz over 350 control ticks (~1.4 seconds)
+    if (tick_counter < 350) {
+      float f = 300.0f - (240.0f * (float)tick_counter / 350.0f);
+      aOsc.setFreq(f);
+    } else {
+      envelope.noteOff();
+      active_sound = 0;
+    }
+  }
 }
 
 StereoOutput updateAudio() {
@@ -589,13 +740,15 @@ StereoOutput updateAudio() {
   int melody = ((int)aBgmOsc.next() * (int)bgmEnvelope.next()) >> 8;
   int bass = ((int)aBassOsc.next() * (int)bassEnvelope.next()) >> 8;
   
-  // Mix channels: SFX is loud, BGM is softer to keep it in the background
-  int outL = (sfx * 150 + melody * 45 + bass * 60) >> 8;
-  int outR = (sfx * 150 + melody * 45 + bass * 60) >> 8;
+  // Mix channels
+  int mixed = (sfx * 150 + melody * 45 + bass * 60) >> 8; // Range: -134 to 134
 
-  // Scale to 16-bit Output
-  int outputL = outL * 200;
-  int outputR = outR * 200;
+  // Apply master volume_scale (0..10, default 6)
+  int outL = (mixed * volume_scale) / 6;
+
+  // Scale to 16-bit Output: max is 134 * 10 / 6 = 223. Multiplier 140 is safe.
+  int outputL = outL * 140;
+  int outputR = outL * 140;
 
   return StereoOutput::from16Bit(outputL, outputR);
 }
