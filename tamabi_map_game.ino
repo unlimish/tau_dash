@@ -76,7 +76,7 @@ float cam_vx = 0.0f;
 float cam_vy = 0.0f;
 
 // Countdown Timer Variables
-int time_left = 60;
+float time_left = 60.0f;
 unsigned long game_timer = 0;
 bool game_over = false;
 
@@ -235,7 +235,7 @@ void loop() {
         // Restart Game
         score = 0;
         total_distance = 0.0f;
-        time_left = 60;
+        time_left = 60.0f;
         game_over = false;
         cam_x = SPAWN_X;
         cam_y = SPAWN_Y;
@@ -287,12 +287,14 @@ void loop() {
   if (abs(joy_x) < 0.15) joy_x = 0.0;
   if (abs(joy_y) < 0.15) joy_y = 0.0;
 
-  // Update Countdown Timer
-  if (millis() - game_timer >= 1000) {
-    time_left--;
-    game_timer = millis();
-    if (time_left <= 0) {
-      time_left = 0;
+  // Update Countdown Timer (precise delta time update)
+  unsigned long now = millis();
+  float dt = (now - game_timer) / 1000.0f;
+  game_timer = now;
+  if (!game_over) {
+    time_left -= dt;
+    if (time_left <= 0.0f) {
+      time_left = 0.0f;
       game_over = true;
       trigger_sound = 4; // Sad game over sound slide
     }
@@ -403,12 +405,11 @@ void loop() {
     score++;
     trigger_sound = 1; // Play victory chime
 
-    // Time bonus decays as score increases, minimum 3 seconds
-    int time_bonus = 15 - score;
-    if (time_bonus < 3) time_bonus = 3;
+    // Time bonus decays exponentially as score increases, minimum 3.0 seconds, rounded to 0.1s
+    float time_bonus = round(10.0f * (3.0f + 12.0f * exp(-0.15f * score))) / 10.0f;
     time_left += time_bonus;
 
-    sprintf(msg_buf, "REACHED! +%ds", time_bonus);
+    sprintf(msg_buf, "REACHED! +%.1fs", time_bonus);
     msg_timer = millis();
 
     // Assign a new target landmark
@@ -564,8 +565,8 @@ void loop() {
   u8g2.print("m");
 
   // Draw Time Left (Right-aligned, bottom-right, without T)
-  char time_str[8];
-  sprintf(time_str, "%ds", time_left);
+  char time_str[16];
+  sprintf(time_str, "%.1fs", time_left);
   int time_width = u8g2.getStrWidth(time_str);
   u8g2.drawStr(126 - time_width, 62, time_str);
 
