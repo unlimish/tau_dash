@@ -678,12 +678,16 @@ void updateControl() {
       aOsc.setFreq(300.0f);
       envelope.setTimes(10, 1400, 0, 10);
       envelope.noteOn();
+
+      // Stop BGM notes immediately
+      bgmEnvelope.noteOff();
+      bassEnvelope.noteOff();
     }
   }
 
   // BGM sequencer loop
   static int bgm_step = 0;
-  if (bgmTimer.ready() && active_sound != 4) { // Don't play BGM during sad Game Over slide
+  if (bgmTimer.ready() && !game_over) { // Don't play BGM when game is over
     int note = bgm_pattern[bgm_step];
     
     // Trigger Melody Note
