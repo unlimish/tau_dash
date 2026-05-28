@@ -290,9 +290,9 @@ void loop() {
   if (sw0_state == LOW) {
     // ROTATION MODE: Joystick X rotates camera
     cam_angle += joy_x * 0.05f;
-    // Decelerate/Stop sliding while rotating
-    cam_vx += (0.0f - cam_vx) * 0.15f;
-    cam_vy += (0.0f - cam_vy) * 0.15f;
+    // Decelerate/Stop sliding quickly while rotating
+    cam_vx += (0.0f - cam_vx) * 0.40f;
+    cam_vy += (0.0f - cam_vy) * 0.40f;
   } else {
     // MOVEMENT MODE: Move map relative to camera orientation
     // Apply acceleration/inertia (sliding movement)
@@ -301,8 +301,9 @@ void loop() {
     float target_vy = joy_y * max_speed;
 
     // Smoothly interpolate current velocity towards target velocity
-    cam_vx += (target_vx - cam_vx) * 0.10f; // Acceleration rate (0.10 = moderate drift)
-    cam_vy += (target_vy - cam_vy) * 0.10f;
+    // Increased from 0.10f to 0.30f for a much more responsive, snappy feel
+    cam_vx += (target_vx - cam_vx) * 0.30f;
+    cam_vy += (target_vy - cam_vy) * 0.30f;
 
     float s_inv = sin(-cam_angle);
     float c_inv = cos(-cam_angle);
