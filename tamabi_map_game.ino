@@ -91,6 +91,7 @@ float zoom = 1.0;
 // Gameplay Tracker
 int target_index = 0;
 int score = 0;
+float total_distance = 0.0f;
 unsigned long msg_timer = 0;
 char msg_buf[32] = "";
 const char* nearest_building = "";
@@ -233,6 +234,7 @@ void loop() {
         sw1_restart_held = false;
         // Restart Game
         score = 0;
+        total_distance = 0.0f;
         time_left = 60;
         game_over = false;
         cam_x = SPAWN_X;
@@ -250,14 +252,19 @@ void loop() {
     
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_6x12_tf);
-    u8g2.drawStr(37, 22, "GAME OVER"); // Centered (width: 9 * 6 = 54px)
+    u8g2.drawStr(37, 18, "GAME OVER"); // Centered (width: 9 * 6 = 54px)
     
     u8g2.setFont(u8g2_font_5x7_tr);
-    u8g2.drawStr(22, 36, "FINAL SCORE: "); // Centered with score offset
-    u8g2.setCursor(94, 36);
+    u8g2.drawStr(22, 31, "FINAL SCORE: "); // Centered with score offset
+    u8g2.setCursor(94, 31);
     u8g2.print(score);
     
-    u8g2.drawStr(4, 52, "PRESS SW1 TO RESTART"); // Shortened to fit screen width
+    u8g2.drawStr(22, 43, "TOTAL DIST: ");
+    u8g2.setCursor(88, 43);
+    u8g2.print((int)total_distance);
+    u8g2.print("m");
+    
+    u8g2.drawStr(4, 56, "PRESS SW1 TO RESTART"); // Shortened to fit screen width
     u8g2.sendBuffer();
     delay(20);
     return;
@@ -315,6 +322,9 @@ void loop() {
 
     cam_x += cam_vx * c_inv - cam_vy * s_inv;
     cam_y += cam_vx * s_inv + cam_vy * c_inv;
+
+    // Accumulate total distance traveled (based on velocity magnitude in map space)
+    total_distance += sqrt(sq(cam_vx) + sq(cam_vy));
   }
 
   // 3. Process Button Events (Edge Detection)
