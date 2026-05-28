@@ -43,7 +43,7 @@ struct Landmark {
   int16_t y;
 };
 
-#define LANDMARK_COUNT 16
+#define LANDMARK_COUNT 17
 const Landmark landmarks[LANDMARK_COUNT] = {
   {"Library", -509, 223},
   {"Art-Theque", -630, 289},
@@ -60,7 +60,8 @@ const Landmark landmarks[LANDMARK_COUNT] = {
   {"Iio Canteen", -617, 197},
   {"Togaku Canteen", -673, 312},
   {"Tamabi Pan", -526, 291},
-  {"Lecture Hall", -569, 300}
+  {"Lecture Hall", -569, 300},
+  {"Club Bldg", -830, 348}
 };
 
 // --- Game State Variables ---
@@ -580,14 +581,17 @@ void loop() {
     u8g2.drawStr(46, 53, nearest_building);
   }
 
-  // Show "Reached!" center banner popup
+  // Show "Reached!" center banner popup (dynamically sized & centered to prevent text overflow)
   if (millis() - msg_timer < 1800) {
     u8g2.setFont(u8g2_font_6x10_tf);
+    int text_width = u8g2.getStrWidth(msg_buf);
+    int box_width = text_width + 12; // 6px padding on left/right
+    int box_x = 64 - box_width / 2; // Center box on screen (128 width)
     u8g2.setDrawColor(0);
-    u8g2.drawBox(20, 22, 88, 16);
+    u8g2.drawBox(box_x, 22, box_width, 16);
     u8g2.setDrawColor(1);
-    u8g2.drawFrame(20, 22, 88, 16);
-    u8g2.drawStr(28, 33, msg_buf);
+    u8g2.drawFrame(box_x, 22, box_width, 16);
+    u8g2.drawStr(box_x + 6, 33, msg_buf);
   }
 
   // Draw Volume Adjustment HUD Bar (when SW1 is held down)
