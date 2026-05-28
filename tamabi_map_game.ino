@@ -744,12 +744,10 @@ StereoOutput updateAudio() {
   // Mix channels
   int mixed = (sfx * 150 + melody * 45 + bass * 60) >> 8; // Range: -134 to 134
 
-  // Apply master volume_scale (0..10, default 6)
-  int outL = (mixed * volume_scale) / 6;
-
-  // Scale to 16-bit Output: max is 134 * 10 / 6 = 223. Multiplier 140 is safe.
-  int outputL = outL * 140;
-  int outputR = outL * 140;
+  // Perform multiplication before division to maintain full 16-bit digital resolution.
+  // This prevents bitcrushed quantization noise at low volume levels.
+  int outputL = (mixed * 140 * volume_scale) / 6;
+  int outputR = outputL;
 
   return StereoOutput::from16Bit(outputL, outputR);
 }
