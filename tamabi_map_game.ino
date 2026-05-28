@@ -542,22 +542,22 @@ void loop() {
   u8g2.drawStr(28, 8, "GO TO:");
   u8g2.drawStr(58, 8, landmarks[target_index].name);
 
-  // Draw Time Left
-  u8g2.drawStr(100, 8, "T:");
-  u8g2.setCursor(110, 8);
-  u8g2.print(time_left);
-
   // Bottom Banner
-  u8g2.drawStr(2, 62, (sw0_state == LOW) ? "ROT" : "MOV");
-  u8g2.drawStr(24, 62, "Z:");
-  u8g2.setCursor(32, 62);
+  u8g2.drawStr(2, 62, "Z:");
+  u8g2.setCursor(10, 62);
   u8g2.print(zoom, 1);
   u8g2.print("x");
 
-  u8g2.drawStr(60, 62, "DIST:");
-  u8g2.setCursor(85, 62);
+  u8g2.drawStr(42, 62, "D:");
+  u8g2.setCursor(50, 62);
   u8g2.print((int)dist_to_target);
   u8g2.print("m");
+
+  // Draw Time Left (Right-aligned, bottom-right, without T)
+  char time_str[8];
+  sprintf(time_str, "%ds", time_left);
+  int time_width = u8g2.getStrWidth(time_str);
+  u8g2.drawStr(126 - time_width, 62, time_str);
 
   // Show popup if near any landmark
   if (strlen(nearest_building) > 0) {
