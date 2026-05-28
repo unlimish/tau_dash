@@ -245,14 +245,14 @@ void loop() {
     
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_6x12_tf);
-    u8g2.drawStr(34, 22, "GAME OVER");
+    u8g2.drawStr(37, 22, "GAME OVER"); // Centered (width: 9 * 6 = 54px)
     
     u8g2.setFont(u8g2_font_5x7_tr);
-    u8g2.drawStr(34, 36, "FINAL SCORE: ");
-    u8g2.setCursor(95, 36);
+    u8g2.drawStr(22, 36, "FINAL SCORE: "); // Centered with score offset
+    u8g2.setCursor(94, 36);
     u8g2.print(score);
     
-    u8g2.drawStr(12, 52, "PRESS RESET (SW1) TO RESTART");
+    u8g2.drawStr(4, 52, "PRESS SW1 TO RESTART"); // Shortened to fit screen width
     u8g2.sendBuffer();
     delay(20);
     return;
