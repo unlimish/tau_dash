@@ -43,7 +43,7 @@ struct Landmark {
   int16_t y;
 };
 
-#define LANDMARK_COUNT 17
+#define LANDMARK_COUNT 18
 const Landmark landmarks[LANDMARK_COUNT] = {
   {"Library", -509, 223},
   {"Art-Theque", -630, 289},
@@ -61,7 +61,8 @@ const Landmark landmarks[LANDMARK_COUNT] = {
   {"Togaku Canteen", -673, 312},
   {"Tamabi Pan", -526, 291},
   {"Lecture Hall", -569, 300},
-  {"Club Bldg", -830, 348}
+  {"Club Bldg", -830, 348},
+  {"Liberal Arts", -672, 257}
 };
 
 // --- Game State Variables ---
