@@ -1,81 +1,96 @@
-# 多摩美術大学八王子キャンパス マップ＆ランドマークハントゲーム (TAMABI Map & Landmark Hunt)
+# TAU Dash: Tama Art University Campus Map & Landmark Hunt Game
 
-OpenStreetMap (OSM) の多摩美術大学八王子キャンパスのマップデータを用いた、Rabbit Pie専用のレトロ風マップ探索＆スタンプラリーゲームです。
+An 8-bit retro-style map exploration and landmark hunting game built for the **Rabbit Pie** board (Raspberry Pi Pico/RP2040, 128x64 Mono OLED, joystick, buttons, and I2S DAC audio). 
 
-バックグラウンドでは、「どうぶつの森」をイメージした、のんびりとしたスイング調の心地よいBGM（主旋律メロディと伴奏ベースラインによる2声シンセサイザーBGM）が自動ループで優しく流れます。マップ探索の雰囲気を引き立てます。
-
-2つのコアを搭載した RP2040 の能力を活かし、Core 0 で超高速クリッピング描画（30+ FPS）を行い、Core 1 で Mozzi サウンドエンジンによるリアルタイム効果音シンセサイズ処理を行っています。
+The game renders a vector map of **Tama Art University Hachioji Campus** using real OpenStreetMap (OSM) data. While playing, a custom-synthesized swing BGM loops in the background on the second core using the **Mozzi** audio library, setting a cozy yet hectic mood as you race against the clock to complete your campus schedule!
 
 ---
 
-## 🎮 操作方法 (Controls)
+## 📸 Screenshots
 
-| デバイス / ボタン | 操作 | 機能 |
+| Gameplay & Compass Navigation | Game Over & Total Distance | Volume Adjustment HUD |
+|:---:|:---:|:---:|
+| ![Gameplay Map](assets/screenshot_map.png) | ![Game Over](assets/screenshot_gameover.png) | ![Volume Adjust](assets/screenshot_volume.png) |
+
+---
+
+## 🎮 Controls
+
+| Inputs | Action | Function |
 |:---|:---|:---|
-| **ジョイスティック** | 傾ける | マップのスクロール移動 (加速と慣性による滑らかな移動) |
-| **SW0** (ボタン 1) | **押しながら**ジョイスティックを左右に倒す | マップの回転 (方向転換、回転中はスクロール慣性が止まります) |
-| **SW1** (ボタン 2) | **短押し (リリース時)** <br> **長押ししながら**ジョイスティックを上下 | **初期位置リセット:** 位置をキャンパス中央へ、角度を 0 に戻します。(効果音：スイープ音) <br> **音量調整:** 画面中央に音量メーターが現れ、全体の音量（0〜10段階）を調節します。※音量調整時はカメラ位置はリセットされません。(効果音：クリック音) |
-| **SW2** (ボタン 3) | 1回押す | **ズーム切り替え:** 倍率を `0.5x` ➔ `1.0x` ➔ `1.8x` に切り替えます。(効果音：クリック音) |
-| **SW3** (ボタン 4) | 1回押す | **目的地スキップ:** 現在のターゲット建物をスキップし、別のランダムな建物へ変更します。(効果音：クリック音) |
+| **Joystick** | Tilt | **Scroll Map:** Move camera with smooth snappier acceleration and inertia sliding. |
+| **SW0** (Button 1) | **Hold** + Joystick X | **Rotate Map:** Turn the map direction. Camera inertia stops while rotating. |
+| **SW1** (Button 2) | **Tap (Release)** <br> **Hold** + Joystick Y | **Reset View:** Teleport back to campus center `(-650, 300)` and reset rotation. (Plays sweep sound) <br> **Volume HUD:** Toggles volume adjust meter (0-10) by moving joystick Up/Down. (Plays blips) |
+| **SW2** (Button 3) | Press | **Zoom Cycle:** Switches map magnification between `0.5x` ➔ `1.0x` ➔ `1.8x`. (Plays blip) |
+| **SW3** (Button 4) | Press | **Skip Target:** Force skip the current target to get a new random landmark. (Incurs a **-5.0s penalty** and plays warning buzz!) |
 
-> 💡 **操作のコツ:**
-> - マップが広いため、**SW2 (ボタン 3)** を押して `0.5x` の広域ズームアウト表示にすると、全体の位置関係が把握しやすくなります。近づいたら `1.8x` にズームインして詳細を確認しましょう！
-> - ジョイスティックは倒し続けると加速し、離すと摩擦で徐々に滑らかに停止する（慣性移動）ため、よりゲーム的な気持ち良い操作感が楽しめます。
-
----
-
-## 🏆 ゲームのルール (Rules)
-
-1. **目的地を目指す**
-   - 画面上部の HUD に目的地（例：`GO TO: Library`）が表示されます。
-   - 目的地が画面外にあるときは、**画面の端にガイド用の矢印（三角形）**が表示され、目的地の方向を指し示します。矢印の方向へ進んでください。
-
-2. **自機マーカー**
-   - 画面中央の丸と十字線（クロスヘア）があなたの現在地です。マップがあなたの移動に合わせてスクロールします。
-
-3. **近接通知**
-   - キャンパスの建物や周辺施設（図書館、レクチャーホール、世界堂、タマビパンなど）に近づくと、画面下部に `"Near: [建物名]"` というポップアップボックスが現れます。
-
-4. **目的地に到達**
-   - ターゲットの建物に十分近づく（判定距離：約 22m 未満）と、画面中央に `"REACHED! +[ボーナス]s"` というポップアップが表示され、Core 1 から**「ピ・ロ・リーン！」と 3音の勝利チャイム音**が鳴ります。
-   - スコア（画面左上の `S: [数値]`）が 1 加算され、次のランダムな目的地が設定されます。
-
-5. **制限時間とゲームオーバー (Countdown & Game Over)**
-   - 画面右上部に制限時間（秒数）が表示されます（初期値は 60秒）。時間経過とともに毎秒 1秒ずつカウントダウンされます。
-   - 目的地（ターゲット）に到達するたびに、タイムボーナス秒数が加算されます。
-   - 加算されるボーナス時間はスコアを稼ぐ（＝大学を周る）ごとにだんだん少なくなっていきます（`ボーナス時間 = 15 - スコア` 秒。ただし最低保証として `3秒` は常に加算されます）。
-   - タイムが 0 になるとゲームオーバーになり、BGMが停止して**物悲しい8ビットの「ゲームオーバー音（グリッサンド下降音）」**が鳴り響きます。
-   - ゲームオーバー画面で **SW1 (ボタン 2)** を押すと、スコアとタイムが初期化され最初からリスタートできます。
+> 💡 **Gameplay Tips:**
+> - The campus is vast! Switch to `0.5x` zoom out to locate targets, and zoom in to `1.8x` for precise landmark approach.
+> - The joystick features realistic friction and sliding mechanics. Let go of the stick to slide smoothly to a stop!
 
 ---
 
-## 🛠️ ピン定義とハードウェア仕様 (Pins Configuration)
+## 🏆 Game Rules
 
-Rabbit Pie 開発ボードの以下のピン構成に基づいて動作します。
-
-* **入力デバイス:**
-  - ジョイスティック X軸: `GP26 (A0)`
-  - ジョイスティック Y軸: `GP27 (A1)`
-  - SW0 (回転): `GP19`
-  - SW1 (リセット): `GP18`
-  - SW2 (ズーム): `GP17`
-  - SW3 (スキップ): `GP16`
-* **モノクロOLEDディスプレイ:**
-  - 128x64画素 SSD1306
-  - 接続方法: I2C (SDA = `GP4`, SCL = `GP5`)
-* **オーディオ出力 (Mozziサウンド用):**
-  - I2S 高品質DAC
-  - BCK = `GP20`, WS = `GP21`, DATA = `GP22`
-  - ※基板上のノイズ対策用 GPIO23 も `HIGH` 出力で自動制御されます。
+1. **Locate Target Landmarks**
+   - The HUD on the top displays your next target (e.g. `GO TO: Library`).
+   - If the target is off-screen, a **pointer guide arrow** will blink at the screen border, directing you towards it. Follow the arrow!
+2. **Player Crosshair**
+   - The crosshair in the center represents your player coordinate. The map scrolls under you as you move.
+3. **Proximity Alerts**
+   - Moving close to any major building (e.g. Sekaido, Library, Lecture Hall, Canteens, Club Bldg, Liberal Arts) displays a `"Near: [Building Name]"` popup box.
+4. **Collect Score & Add Bonus Time**
+   - Arriving at the target building centroid (within `15.0` meters) triggers a **3-note victory chime** and awards a point (`S: [Score]`).
+   - Reaching a target awards a time extension that decays exponentially as your score increases, down to a tight minimum of `1.5` seconds:
+     $$\text{Time Bonus} = 1.5 + 8.5 \times e^{-0.22 \times \text{score}}$$
+5. **Countdown & Game Over**
+   - You start with a **45.0 seconds** countdown. The timer decreases by `0.1s` precision.
+   - When the timer falls below **5.0 seconds**, a **retro warning tick sound** beeps on every second boundary.
+   - Reaching `0.0s` triggers **Game Over**, stopping the BGM and playing a sad 8-bit sliding down sound.
+   - Press **SW1** to restart the game from scratch!
 
 ---
 
-## 🚀 遊び方 (How to Build)
+## 🛠️ Pin Definition & Hardware Spec
 
-1. Mac で **Arduino IDE** を起動します。
-2. **ファイル ➔ 開く...** から本プロジェクトフォルダ内の [tamabi_map_game.ino](file:///Users/a/workspace/rp_examples260515/tamabi_map_game/tamabi_map_game.ino) を開きます。
-3. **ツール ➔ ボード** から 「Raspberry Pi Pico」 を選択します。
-4. ライブラリマネージャから以下のライブラリがインストールされていることを確認します：
-   - `U8g2` (OLED描画用)
-   - `Mozzi` (サウンドシンセサイズ用)
-5. Rabbit Pie を USBケーブルで接続し、書き込みボタンを押します。
+- **Input Pins:**
+  - Joystick X-Axis: `GP26 (A0)`
+  - Joystick Y-Axis: `GP27 (A1)`
+  - SW0 (Rotation Mode): `GP19`
+  - SW1 (Reset / Volume): `GP18`
+  - SW2 (Zoom Cycle): `GP17`
+  - SW3 (Skip Target): `GP16`
+- **SSD1306 Monochrome OLED:**
+  - Resolution: 128x64 pixels
+  - Bus: Hardware I2C (SDA = `GP4`, SCL = `GP5`)
+- **Mozzi Audio Output (I2S DAC):**
+  - Pins: BCK = `GP20`, WS = `GP21`, DATA = `GP22`
+  - Noise Suppression: GP23 is driven `HIGH` to configure the power IC to PWM mode.
+
+---
+
+## 🚀 How to Build & Flash
+
+### 1. Open in Arduino IDE
+1. Open the Arduino IDE on your Mac.
+2. Select **File -> Open...** and load [tau_dash.ino](file:///Users/a/workspace/rp_examples260515/tau_dash/tau_dash.ino).
+
+### 2. Board Configuration
+Make sure the **Raspberry Pi Pico/RP2040** board package by Earle F. Philhower, III is installed and selected:
+- **Tools -> Board -> Raspberry Pi Pico/RP2040 -> Raspberry Pi Pico**
+- **Tools -> CPU Speed -> 133 MHz**
+
+### 3. Required Libraries
+Install the following libraries using **Sketch -> Include Library -> Manage Libraries...**:
+- **U8g2** (OLED Graphics)
+- **Mozzi** (Audio synthesis)
+
+### 4. Upload
+1. Connect your **Rabbit Pie** board via USB.
+2. Select the serial port in **Tools -> Port**.
+3. Click the **Upload** button to build and flash!
+
+---
+
+## 📄 License
+This project is open-sourced under the [MIT License](LICENSE).
