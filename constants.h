@@ -18,7 +18,7 @@ struct Landmark {
   int16_t y;
 };
 
-#define LANDMARK_COUNT 18
+#define LANDMARK_COUNT 24
 const Landmark landmarks[LANDMARK_COUNT] = {
   {"Library", -509, 223},
   {"Art-Theque", -630, 289},
@@ -27,17 +27,23 @@ const Landmark landmarks[LANDMARK_COUNT] = {
   {"TAU Hall", -743, 289},
   {"Gymnasium", -733, 236},
   {"Sculpture Bldg", -772, 411},
-  {"Viva Home", -372, 283},
-  {"Hama Sushi", -845, 508},
-  {"Big Boy", -882, 463},
-  {"Olive Hall", -704, 549},
   {"Sekaido", -701, 290},
-  {"Iio Canteen", -617, 197},
-  {"Togaku Canteen", -673, 312},
+  {"Painting East", -617, 197},
+  {"Green Hall", -673, 312},
   {"Tamabi Pan", -526, 291},
   {"Lecture Hall", -569, 300},
   {"Club Bldg", -830, 348},
-  {"Liberal Arts", -672, 257}
+  {"Liberal Arts", -672, 257},
+  {"BLUE CUBE", -789, 517},
+  {"Textile Bldg", -608, 407},
+  {"Olive Hall", -704, 547},
+  {"Workshop Ctr", -744, 380},
+  {"Crafts Bldg", -674, 411},
+  {"Info Design", -509, 315},
+  {"Admin Bldg", -560, 183},
+  {"2nd Workshop", -794, 345},
+  {"Paper Workshop", -630, 100},
+  {"Painting North", -709, 165}
 };
 
 // --- Game Constants ---
